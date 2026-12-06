@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-06
+
+### Changed
+- Bumped release version to `1.3.1` (`versionCode 8`).
+
+### Fixed
+- Fixed incomplete multi-character sanitization (`js/incomplete-multi-character-sanitization`) in `minifyMarkup` (`src/packages/core/src/text_shrink.ts`) by stripping HTML comments in a fixed-point loop so nested or overlapping comment markers cannot leave behind `<!--`.
+
 ## [1.3.0] - 2026-12-06
 
 ### Added
