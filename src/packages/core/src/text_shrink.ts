@@ -80,7 +80,11 @@ function minifyMarkup(
 ): string {
   let out = content.replace(/\r\n?/g, '\n')
   if (stripComments) {
-    out = out.replace(/<!--[\s\S]*?-->/g, '')
+    let previous: string
+    do {
+      previous = out
+      out = out.replace(/<!--[\s\S]*?-->/g, '')
+    } while (out !== previous)
   }
   out = out.replace(/>\s+</g, '><')
   const lines = out.split('\n').map((line) => line.trim())

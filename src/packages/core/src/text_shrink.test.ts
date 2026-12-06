@@ -23,6 +23,11 @@ describe('minifyText', () => {
     expect(minifyText(input, 'data.xml')).toBe('<root><item id="1">  hello  </item></root>')
   })
 
+  it('strips nested or overlapping HTML comments completely', () => {
+    const input = '<div><!-<!--nested-->--->hello</div>'
+    expect(minifyText(input, 'page.html')).toBe('<div>hello</div>')
+  })
+
   it('minifies Python while preserving indentation levels and # inside strings', () => {
     const input = [
       '# top comment',
