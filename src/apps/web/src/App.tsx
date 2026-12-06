@@ -31,6 +31,10 @@ import { UpdatePrompt } from './components/UpdatePrompt'
 import { VideoPlanNote } from './components/VideoPlanNote'
 import { BlurryVideoError, compress, type CompressResult, type ProgressStep } from './engines'
 import {
+  createBackgroundShrinkSession,
+  shouldShowBackgroundNotification,
+} from './lib/backgroundShrink'
+import {
   addHistoryEntry,
   clearHistory,
   listHistory,
@@ -524,6 +528,22 @@ function App() {
       setStatus('')
       setStep('prepare')
       setProgress(0)
+      const sourceBaseName = isMerge ? 'photos.pdf' : picked.files[0].name
+      const displayName = isMerge
+        ? t('shrink.photosToPdf', { count: picked.files.length })
+        : sourceBaseName
+      const bgSession = createBackgroundShrinkSession({
+        enabled: settings.workInBackground,
+        showNotification: shouldShowBackgroundNotification(settings),
+        title: t('notification.shrinkingTitle', { fileName: displayName }),
+        silentText: t('notification.backgroundRunning'),
+      })
+      let currentStep: ProgressStep = 'prepare'
+      let currentRatio = 0
+      let currentStatus = ''
+      const resolveStatus = (msg: string) =>
+        STATUS_MAP[msg] ? t(STATUS_MAP[msg]) : msg
+      void bgSession.start(t('status.reading'))
       try {
         const rawDone = await compress({
           ...picked,
@@ -531,12 +551,23 @@ function App() {
           options,
           allowBlurry: allowBlurry || forceBlurry,
           imageFormat,
-          onStep: setStep,
-          onProgress: setProgress,
-          onStatus: setStatus,
+          onStep: (nextStep) => {
+            currentStep = nextStep
+            setStep(nextStep)
+            bgSession.update(currentStep, currentRatio, resolveStatus(currentStatus))
+          },
+          onProgress: (nextRatio) => {
+            currentRatio = nextRatio
+            setProgress(nextRatio)
+            bgSession.update(currentStep, currentRatio, resolveStatus(currentStatus))
+          },
+          onStatus: (nextStatus) => {
+            currentStatus = nextStatus
+            setStatus(nextStatus)
+            bgSession.update(currentStep, currentRatio, resolveStatus(currentStatus))
+          },
           signal: controller.signal,
         })
-        const sourceBaseName = isMerge ? 'photos.pdf' : picked.files[0].name
         const finalFileName = applyNaming(
           sourceBaseName,
           rawDone.fileName,
@@ -561,15 +592,25 @@ function App() {
           )
           setShrunkHistory(updated)
         }
+        await bgSession.finish(
+          done.fileName,
+          t('notification.doneTitle'),
+          t('notification.doneBody', {
+            fileName: done.fileName,
+            size: formatBytes(done.blob.size),
+          }),
+        )
         setStep('done')
         await new Promise((resolve) => setTimeout(resolve, DONE_PAUSE_MS))
         setResult(done)
       } catch (err) {
+        await bgSession.cancel()
         if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : 'Shrink failed.')
           setOfferBlurry(err instanceof BlurryVideoError)
         }
       } finally {
+        await bgSession.cancel()
         abortRef.current = null
         setProgress(null)
       }
@@ -581,11 +622,9 @@ function App() {
       allowBlurry,
       imageFormat,
       isMerge,
-      settings.filePrefix,
-      settings.fileSuffix,
-      settings.rememberHistory,
-      settings.historyLimit,
+      settings,
       totalBytes,
+      t,
     ],
   )
 

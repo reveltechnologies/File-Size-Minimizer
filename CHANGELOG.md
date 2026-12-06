@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-06
+
+### Added
+- Background shrinking support on Android via a dedicated foreground service (`ShrinkForegroundService` / `ShrinkBackgroundPlugin`) with partial wake lock so compression continues when switching apps or locking the screen.
+- Live shrinking progress notification displaying the file name, percentage, status message, and progress bar, followed by a completion notification once the shrunk file is ready.
+- **Work in background** and **Shrink notifications** toggles in Settings (both enabled by default), with the notification toggle automatically hidden when background working is disabled.
+
+### Changed
+- Bumped release version to `1.3.0` (`versionCode 7`).
+
 ## [1.2.0] - 2026-11-27
 
 ### Added

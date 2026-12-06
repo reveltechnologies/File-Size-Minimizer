@@ -17,6 +17,8 @@ export interface AppSettings {
   fixedFolderName: string
   filePrefix: string
   fileSuffix: string
+  workInBackground: boolean
+  backgroundNotifications: boolean
 }
 
 const STORAGE_KEY = 'fsm.settings.v1'
@@ -33,6 +35,8 @@ export function createDefaultSettings(): AppSettings {
     fixedFolderName: 'Downloads',
     filePrefix: '',
     fileSuffix: '-fit',
+    workInBackground: true,
+    backgroundNotifications: true,
   }
 }
 
@@ -184,6 +188,14 @@ export function loadSettings(): AppSettings {
         typeof parsed.filePrefix === 'string' ? parsed.filePrefix : defaults.filePrefix,
       fileSuffix:
         typeof parsed.fileSuffix === 'string' ? parsed.fileSuffix : defaults.fileSuffix,
+      workInBackground:
+        typeof parsed.workInBackground === 'boolean'
+          ? parsed.workInBackground
+          : defaults.workInBackground,
+      backgroundNotifications:
+        typeof parsed.backgroundNotifications === 'boolean'
+          ? parsed.backgroundNotifications
+          : defaults.backgroundNotifications,
     }
   } catch {
     return defaults

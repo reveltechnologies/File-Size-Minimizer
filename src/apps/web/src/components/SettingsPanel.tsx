@@ -6,6 +6,7 @@ import {
   MAX_HISTORY_LIMIT,
   MIN_HISTORY_LIMIT,
 } from '../lib/historyStore'
+import { requestBackgroundNotificationPermission } from '../lib/backgroundShrink'
 import { AVAILABLE_LOCALES, useI18n, type TranslationKey } from '../lib/i18n'
 import { canAskSaveLocation, canPickDirectory, pickFixedDirectory } from '../lib/saveFile'
 import {
@@ -59,6 +60,8 @@ export function SettingsPanel({
     fixedFolderName,
     filePrefix,
     fileSuffix,
+    workInBackground,
+    backgroundNotifications,
   } = settings
 
   const [limitDraft, setLimitDraft] = useState<string | null>(null)
@@ -94,6 +97,8 @@ export function SettingsPanel({
       outputLocationMode: 'same',
       filePrefix: '',
       fileSuffix: '-fit',
+      workInBackground: true,
+      backgroundNotifications: true,
     })
   }
 
@@ -363,6 +368,30 @@ export function SettingsPanel({
               })}
             </div>
           </div>
+
+          <SettingRow
+            label={t('settings.workInBackground')}
+            checked={workInBackground}
+            onChange={(checked) => {
+              onChangeSettings({ ...settings, workInBackground: checked })
+              if (checked && backgroundNotifications) {
+                void requestBackgroundNotificationPermission()
+              }
+            }}
+          />
+
+          {workInBackground && (
+            <SettingRow
+              label={t('settings.backgroundNotifications')}
+              checked={backgroundNotifications}
+              onChange={(checked) => {
+                onChangeSettings({ ...settings, backgroundNotifications: checked })
+                if (checked) {
+                  void requestBackgroundNotificationPermission()
+                }
+              }}
+            />
+          )}
 
           <SettingRow
             label={t('settings.saveRecent')}
