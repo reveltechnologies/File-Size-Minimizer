@@ -31,8 +31,11 @@ import { UpdatePrompt } from './components/UpdatePrompt'
 import { VideoPlanNote } from './components/VideoPlanNote'
 import { BlurryVideoError, compress, type CompressResult, type ProgressStep } from './engines'
 import {
+  checkBackgroundNotificationPermission,
   createBackgroundShrinkSession,
+  requestBackgroundNotificationPermission,
   shouldShowBackgroundNotification,
+  type BackgroundShrinkSession,
 } from './lib/backgroundShrink'
 import {
   addHistoryEntry,
@@ -226,6 +229,7 @@ function App() {
   const [shrunkHistory, setShrunkHistory] = useState<HistoryEntry[]>([])
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const bgSessionRef = useRef<BackgroundShrinkSession | null>(null)
   const barTrackRef = useRef<HTMLDivElement | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const trackRef = useRef<HTMLElement | null>(null)
@@ -376,6 +380,31 @@ function App() {
     }
     saveSettings(settings)
   }, [settings])
+
+  useEffect(() => {
+    if (!settings.backgroundNotifications) return
+    let active = true
+    const syncPermission = () => {
+      void checkBackgroundNotificationPermission().then((granted) => {
+        if (!active || granted) return
+        setSettings((prev) =>
+          prev.backgroundNotifications ? { ...prev, backgroundNotifications: false } : prev,
+        )
+        bgSessionRef.current?.setShowNotification(false)
+      })
+    }
+    syncPermission()
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncPermission()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('focus', syncPermission)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('focus', syncPermission)
+    }
+  }, [settings.backgroundNotifications])
 
   useEffect(() => {
     if (!settings.rememberHistory) return
@@ -538,6 +567,7 @@ function App() {
         title: t('notification.shrinkingTitle', { fileName: displayName }),
         silentText: t('notification.backgroundRunning'),
       })
+      bgSessionRef.current = bgSession
       let currentStep: ProgressStep = 'prepare'
       let currentRatio = 0
       let currentStatus = ''
@@ -611,6 +641,9 @@ function App() {
         }
       } finally {
         await bgSession.cancel()
+        if (bgSessionRef.current === bgSession) {
+          bgSessionRef.current = null
+        }
         abortRef.current = null
         setProgress(null)
       }
@@ -640,6 +673,18 @@ function App() {
     const next = picked.files.filter((_, i) => i !== index)
     if (next.length === 0) reset()
     else handleFiles(next)
+  }
+
+  async function handleToggleBackgroundNotifications(enable: boolean): Promise<boolean> {
+    if (!enable) {
+      setSettings((prev) => ({ ...prev, backgroundNotifications: false }))
+      bgSessionRef.current?.setShowNotification(false)
+      return false
+    }
+    const granted = await requestBackgroundNotificationPermission()
+    setSettings((prev) => ({ ...prev, backgroundNotifications: granted }))
+    bgSessionRef.current?.setShowNotification(granted)
+    return granted
   }
 
   function handleChangeSettings(next: AppSettings) {
@@ -1141,6 +1186,11 @@ function App() {
                     step={step}
                     ratio={progress}
                     status={localizedStatus}
+                    workInBackground={settings.workInBackground}
+                    backgroundNotifications={settings.backgroundNotifications}
+                    onEnableBackgroundNotifications={() =>
+                      void handleToggleBackgroundNotifications(true)
+                    }
                     onCancel={() => abortRef.current?.abort()}
                   />
                 ) : picked ? (
@@ -1420,6 +1470,7 @@ function App() {
                 <SettingsPanel
                   settings={settings}
                   onChangeSettings={handleChangeSettings}
+                  onToggleBackgroundNotifications={handleToggleBackgroundNotifications}
                   storedHistoryCount={viewedHistory.length + shrunkHistory.length}
                   onClearAllHistory={() => {
                     setViewedHistory([])

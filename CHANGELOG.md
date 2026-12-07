@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-12-07
+
+### Added
+- Background processing notice on the shrink progress screen when **Work in background** is enabled, indicating whether notifications are active and offering an **Enable notifications** action when notifications are off.
+- Non-prompting `checkNotificationPermission` method in `ShrinkBackgroundPlugin` so the app can verify Android `POST_NOTIFICATIONS` status without triggering a dialog.
+
+### Changed
+- Bumped release version to `1.3.2` (`versionCode 9`).
+- Enforced Android `POST_NOTIFICATIONS` permission synchronization for **Shrink notifications** on app load, focus/resume, settings reset, and toggle—preventing the setting from remaining enabled without granted permission and re-requesting permission when toggled on.
+
 ## [1.3.1] - 2026-12-06
 
 ### Changed

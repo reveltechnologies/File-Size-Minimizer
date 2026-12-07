@@ -26,6 +26,18 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class ShrinkBackgroundPlugin extends Plugin {
 
     @PluginMethod
+    public void checkNotificationPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        result.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             JSObject result = new JSObject();

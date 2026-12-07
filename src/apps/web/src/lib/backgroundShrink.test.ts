@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  checkBackgroundNotificationPermission,
   computeNotificationPercent,
   createBackgroundShrinkSession,
+  requestBackgroundNotificationPermission,
   shouldShowBackgroundNotification,
   type ShrinkBackgroundPlugin,
 } from './backgroundShrink'
@@ -9,6 +11,7 @@ import { createDefaultSettings, loadSettings } from './settingsStore'
 
 function makeMockPlugin(): ShrinkBackgroundPlugin {
   return {
+    checkNotificationPermission: vi.fn(async () => ({ granted: true })),
     requestNotificationPermission: vi.fn(async () => ({ granted: true })),
     start: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
@@ -181,5 +184,51 @@ describe('createBackgroundShrinkSession', () => {
 
     expect(plugin.cancel).toHaveBeenCalledTimes(1)
     expect(plugin.start).not.toHaveBeenCalled()
+  })
+
+  it('allows enabling notifications mid-session via setShowNotification', async () => {
+    const plugin = makeMockPlugin()
+    const session = createBackgroundShrinkSession({
+      enabled: true,
+      showNotification: false,
+      title: 'Shrinking clip.mp4',
+      silentText: 'Running',
+      platform: 'android',
+      plugin,
+    })
+
+    await session.start('Reading…')
+    expect(plugin.start).toHaveBeenCalledWith(
+      expect.objectContaining({ showNotification: false }),
+    )
+
+    session.setShowNotification(true)
+    expect(plugin.update).toHaveBeenCalledWith(
+      expect.objectContaining({ showNotification: true }),
+    )
+
+    await session.finish('clip-fit.mp4', 'File shrunk', 'clip-fit.mp4 is ready (1.2 MB)')
+    expect(plugin.finish).toHaveBeenCalledWith(
+      expect.objectContaining({ showNotification: true }),
+    )
+  })
+})
+
+describe('notification permission helpers', () => {
+  it('checks notification permission without prompting on Android and allows web', async () => {
+    const plugin = makeMockPlugin()
+    plugin.checkNotificationPermission = vi.fn(async () => ({ granted: false }))
+
+    expect(await checkBackgroundNotificationPermission('android', plugin)).toBe(false)
+    expect(plugin.requestNotificationPermission).not.toHaveBeenCalled()
+    expect(await checkBackgroundNotificationPermission('web', plugin)).toBe(true)
+  })
+
+  it('requests notification permission on Android', async () => {
+    const plugin = makeMockPlugin()
+    plugin.requestNotificationPermission = vi.fn(async () => ({ granted: false }))
+
+    expect(await requestBackgroundNotificationPermission('android', plugin)).toBe(false)
+    expect(plugin.requestNotificationPermission).toHaveBeenCalledTimes(1)
   })
 })

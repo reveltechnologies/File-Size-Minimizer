@@ -6,7 +6,7 @@ import {
   MAX_HISTORY_LIMIT,
   MIN_HISTORY_LIMIT,
 } from '../lib/historyStore'
-import { requestBackgroundNotificationPermission } from '../lib/backgroundShrink'
+import { checkBackgroundNotificationPermission } from '../lib/backgroundShrink'
 import { AVAILABLE_LOCALES, useI18n, type TranslationKey } from '../lib/i18n'
 import { canAskSaveLocation, canPickDirectory, pickFixedDirectory } from '../lib/saveFile'
 import {
@@ -38,6 +38,7 @@ const LICENSE_URL = 'https://github.com/reveltechnologies/file-size-minimizer/bl
 interface SettingsPanelProps {
   settings: AppSettings
   onChangeSettings: (settings: AppSettings) => void
+  onToggleBackgroundNotifications: (enable: boolean) => Promise<boolean>
   storedHistoryCount: number
   onClearAllHistory: () => void
 }
@@ -45,6 +46,7 @@ interface SettingsPanelProps {
 export function SettingsPanel({
   settings,
   onChangeSettings,
+  onToggleBackgroundNotifications,
   storedHistoryCount,
   onClearAllHistory,
 }: SettingsPanelProps) {
@@ -86,8 +88,9 @@ export function SettingsPanel({
     { id: 'png', label: 'PNG' },
   ]
 
-  function handleResetDefaults() {
+  async function handleResetDefaults() {
     setLimitDraft(null)
+    const hasNotifPermission = await checkBackgroundNotificationPermission()
     onChangeSettings({
       ...settings,
       options: { ...DEFAULT_OPTIONS },
@@ -98,7 +101,7 @@ export function SettingsPanel({
       filePrefix: '',
       fileSuffix: '-fit',
       workInBackground: true,
-      backgroundNotifications: true,
+      backgroundNotifications: hasNotifPermission,
     })
   }
 
@@ -374,9 +377,6 @@ export function SettingsPanel({
             checked={workInBackground}
             onChange={(checked) => {
               onChangeSettings({ ...settings, workInBackground: checked })
-              if (checked && backgroundNotifications) {
-                void requestBackgroundNotificationPermission()
-              }
             }}
           />
 
@@ -385,10 +385,7 @@ export function SettingsPanel({
               label={t('settings.backgroundNotifications')}
               checked={backgroundNotifications}
               onChange={(checked) => {
-                onChangeSettings({ ...settings, backgroundNotifications: checked })
-                if (checked) {
-                  void requestBackgroundNotificationPermission()
-                }
+                void onToggleBackgroundNotifications(checked)
               }}
             />
           )}
@@ -422,7 +419,7 @@ export function SettingsPanel({
               {t('settings.clearHistory', { count: storedHistoryCount })}
             </button>
           )}
-          <button type="button" onClick={handleResetDefaults} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={() => void handleResetDefaults()} className={SECONDARY_BUTTON}>
             {t('common.reset')}
           </button>
         </div>

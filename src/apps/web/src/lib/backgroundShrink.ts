@@ -27,6 +27,7 @@ export interface BackgroundFinishOptions {
 }
 
 export interface ShrinkBackgroundPlugin {
+  checkNotificationPermission(): Promise<{ granted: boolean }>
   requestNotificationPermission(): Promise<{ granted: boolean }>
   start(options: BackgroundStartOptions): Promise<void>
   update(options: BackgroundUpdateOptions): Promise<void>
@@ -56,6 +57,19 @@ export function computeNotificationPercent(step: ProgressStep, ratio: number): n
   return Math.round((start + (end - start) * clamped) * 100)
 }
 
+export async function checkBackgroundNotificationPermission(
+  platform: string = Capacitor.getPlatform(),
+  plugin: ShrinkBackgroundPlugin = ShrinkBackground,
+): Promise<boolean> {
+  if (platform !== 'android') return true
+  try {
+    const res = await plugin.checkNotificationPermission()
+    return Boolean(res?.granted)
+  } catch {
+    return false
+  }
+}
+
 export async function requestBackgroundNotificationPermission(
   platform: string = Capacitor.getPlatform(),
   plugin: ShrinkBackgroundPlugin = ShrinkBackground,
@@ -82,6 +96,7 @@ export interface BackgroundShrinkSessionConfig {
 export interface BackgroundShrinkSession {
   start(initialStatus: string): Promise<void>
   update(step: ProgressStep, ratio: number, status: string): void
+  setShowNotification(show: boolean): void
   finish(fileName: string, doneTitle: string, doneBody: string): Promise<void>
   cancel(): Promise<void>
 }
@@ -96,13 +111,14 @@ export function createBackgroundShrinkSession(
 
   let closed = false
   let started = false
+  let showNotification = config.showNotification
   let lastSentAt = -Infinity
   let lastPercent = -1
   let lastStatus = ''
 
   async function start(initialStatus: string): Promise<void> {
     if (!config.enabled || !isAndroid || closed) return
-    if (config.showNotification) {
+    if (showNotification) {
       await requestBackgroundNotificationPermission(platform, plugin)
     }
     if (closed) return
@@ -115,7 +131,7 @@ export function createBackgroundShrinkSession(
         title: config.title,
         status: initialStatus,
         progress: 0,
-        showNotification: config.showNotification,
+        showNotification,
         silentText: config.silentText,
       })
     } catch {
@@ -124,7 +140,7 @@ export function createBackgroundShrinkSession(
   }
 
   function update(step: ProgressStep, ratio: number, status: string): void {
-    if (!config.enabled || !isAndroid || closed || !started || !config.showNotification) return
+    if (!config.enabled || !isAndroid || closed || !started || !showNotification) return
     const percent = computeNotificationPercent(step, ratio)
     const timestamp = now()
     const elapsed = timestamp - lastSentAt
@@ -146,6 +162,20 @@ export function createBackgroundShrinkSession(
       .catch(() => {})
   }
 
+  function setShowNotification(show: boolean): void {
+    showNotification = show
+    if (!config.enabled || !isAndroid || closed || !started || !show) return
+    void plugin
+      .update({
+        title: config.title,
+        status: lastStatus,
+        progress: Math.max(0, lastPercent),
+        showNotification: true,
+        silentText: config.silentText,
+      })
+      .catch(() => {})
+  }
+
   async function finish(fileName: string, doneTitle: string, doneBody: string): Promise<void> {
     if (!config.enabled || !isAndroid || closed) return
     closed = true
@@ -154,7 +184,7 @@ export function createBackgroundShrinkSession(
         fileName,
         title: doneTitle,
         body: doneBody,
-        showNotification: config.showNotification,
+        showNotification,
       })
     } catch {
       // Ignore native plugin errors
@@ -171,5 +201,5 @@ export function createBackgroundShrinkSession(
     }
   }
 
-  return { start, update, finish, cancel }
+  return { start, update, setShowNotification, finish, cancel }
 }

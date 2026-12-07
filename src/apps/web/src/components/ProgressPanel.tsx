@@ -10,6 +10,9 @@ interface ProgressPanelProps {
   step: ProgressStep
   ratio: number
   status: string
+  workInBackground?: boolean
+  backgroundNotifications?: boolean
+  onEnableBackgroundNotifications?: () => void
   onCancel: () => void
 }
 
@@ -19,6 +22,9 @@ export function ProgressPanel({
   step,
   ratio,
   status,
+  workInBackground = false,
+  backgroundNotifications = false,
+  onEnableBackgroundNotifications,
   onCancel,
 }: ProgressPanelProps) {
   const { t } = useI18n()
@@ -38,6 +44,25 @@ export function ProgressPanel({
       </div>
 
       <ProgressBar ratio={shown} label={status || t('progress.working')} />
+
+      {!done && workInBackground && (
+        <div className="flex flex-col gap-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2.5 text-xs leading-relaxed text-[var(--app-text-muted)]">
+          <p>
+            {backgroundNotifications
+              ? t('progress.backgroundWithNotifications')
+              : t('progress.backgroundWithoutNotifications')}
+          </p>
+          {!backgroundNotifications && onEnableBackgroundNotifications && (
+            <button
+              type="button"
+              onClick={onEnableBackgroundNotifications}
+              className="self-start cursor-pointer font-medium text-[var(--app-accent-text)] hover:underline"
+            >
+              {t('progress.enableNotifications')}
+            </button>
+          )}
+        </div>
+      )}
 
       {!done && (
         <button type="button" onClick={onCancel} className={SECONDARY_BUTTON}>
