@@ -4,7 +4,9 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -24,6 +26,58 @@ import com.getcapacitor.annotation.PermissionCallback;
     }
 )
 public class ShrinkBackgroundPlugin extends Plugin {
+
+    private final Object stateLock = new Object();
+    private boolean appInForeground = true;
+    private boolean sessionActive = false;
+    private String latestTitle = "";
+    private String latestStatus = "";
+    private int latestProgress = 0;
+    private boolean latestShowNotification = true;
+    private String latestSilentText = "";
+
+    @Override
+    public void load() {
+        super.load();
+        synchronized (stateLock) {
+            appInForeground = isActivityInForeground();
+        }
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        synchronized (stateLock) {
+            appInForeground = true;
+        }
+        Context context = getContext();
+        if (context != null) {
+            stopForegroundService(context);
+            ShrinkForegroundService.cancelCompletionNotification(context);
+        }
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        boolean shouldStart;
+        synchronized (stateLock) {
+            appInForeground = false;
+            shouldStart = sessionActive;
+        }
+        Context context = getContext();
+        if (context != null && shouldStart) {
+            startForegroundService(context);
+        }
+    }
+
+    private boolean isActivityInForeground() {
+        AppCompatActivity activity = getActivity();
+        if (activity == null) {
+            return appInForeground;
+        }
+        return activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    }
 
     @PluginMethod
     public void checkNotificationPermission(PluginCall call) {
@@ -77,15 +131,21 @@ public class ShrinkBackgroundPlugin extends Plugin {
         boolean showNotification = call.getBoolean("showNotification", true);
         String silentText = call.getString("silentText", "");
 
-        Intent intent = new Intent(context, ShrinkForegroundService.class);
-        intent.setAction(ShrinkForegroundService.ACTION_START);
-        intent.putExtra(ShrinkForegroundService.EXTRA_TITLE, title);
-        intent.putExtra(ShrinkForegroundService.EXTRA_STATUS, status);
-        intent.putExtra(ShrinkForegroundService.EXTRA_PROGRESS, progress);
-        intent.putExtra(ShrinkForegroundService.EXTRA_SHOW_NOTIFICATION, showNotification);
-        intent.putExtra(ShrinkForegroundService.EXTRA_SILENT_TEXT, silentText);
+        boolean inForeground;
+        synchronized (stateLock) {
+            latestTitle = title;
+            latestStatus = status;
+            latestProgress = progress;
+            latestShowNotification = showNotification;
+            latestSilentText = silentText;
+            sessionActive = true;
+            inForeground = isActivityInForeground();
+            appInForeground = inForeground;
+        }
 
-        ContextCompat.startForegroundService(context, intent);
+        if (!inForeground) {
+            startForegroundService(context);
+        }
         call.resolve();
     }
 
@@ -103,14 +163,26 @@ public class ShrinkBackgroundPlugin extends Plugin {
         boolean showNotification = call.getBoolean("showNotification", true);
         String silentText = call.getString("silentText", "");
 
-        ShrinkForegroundService.updateProgress(
-            context,
-            title,
-            status,
-            progress,
-            showNotification,
-            silentText
-        );
+        boolean shouldUpdate;
+        synchronized (stateLock) {
+            latestTitle = title;
+            latestStatus = status;
+            latestProgress = progress;
+            latestShowNotification = showNotification;
+            latestSilentText = silentText;
+            shouldUpdate = sessionActive && !appInForeground;
+        }
+
+        if (shouldUpdate) {
+            ShrinkForegroundService.updateProgress(
+                context,
+                title,
+                status,
+                progress,
+                showNotification,
+                silentText
+            );
+        }
         call.resolve();
     }
 
@@ -122,10 +194,17 @@ public class ShrinkBackgroundPlugin extends Plugin {
             return;
         }
 
+        boolean inForeground;
+        synchronized (stateLock) {
+            sessionActive = false;
+            inForeground = isActivityInForeground();
+            appInForeground = inForeground;
+        }
+
         stopForegroundService(context);
 
         boolean showNotification = call.getBoolean("showNotification", true);
-        if (showNotification) {
+        if (showNotification && !inForeground) {
             String title = call.getString("title", "");
             String body = call.getString("body", "");
             ShrinkForegroundService.showCompletionNotification(context, title, body);
@@ -136,11 +215,46 @@ public class ShrinkBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void cancel(PluginCall call) {
+        synchronized (stateLock) {
+            sessionActive = false;
+        }
         Context context = getContext();
         if (context != null) {
             stopForegroundService(context);
         }
         call.resolve();
+    }
+
+    private void startForegroundService(Context context) {
+        String title;
+        String status;
+        int progress;
+        boolean showNotification;
+        String silentText;
+        synchronized (stateLock) {
+            if (!sessionActive || appInForeground) {
+                return;
+            }
+            title = latestTitle;
+            status = latestStatus;
+            progress = latestProgress;
+            showNotification = latestShowNotification;
+            silentText = latestSilentText;
+        }
+
+        Intent intent = new Intent(context, ShrinkForegroundService.class);
+        intent.setAction(ShrinkForegroundService.ACTION_START);
+        intent.putExtra(ShrinkForegroundService.EXTRA_TITLE, title);
+        intent.putExtra(ShrinkForegroundService.EXTRA_STATUS, status);
+        intent.putExtra(ShrinkForegroundService.EXTRA_PROGRESS, progress);
+        intent.putExtra(ShrinkForegroundService.EXTRA_SHOW_NOTIFICATION, showNotification);
+        intent.putExtra(ShrinkForegroundService.EXTRA_SILENT_TEXT, silentText);
+
+        try {
+            ContextCompat.startForegroundService(context, intent);
+        } catch (IllegalStateException ignored) {
+            // Avoid crashing if background service start is restricted by OS state
+        }
     }
 
     private void stopForegroundService(Context context) {

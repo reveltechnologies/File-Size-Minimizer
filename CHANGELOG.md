@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3] - 2026-12-08
+
+### Changed
+- Bumped release version to `1.3.3` (`versionCode 10`).
+- Suppressed all shrink progress, background-service, and completion notifications in `ShrinkBackgroundPlugin` / `ShrinkForegroundService` while the user is on the application screen (`Lifecycle.State.RESUMED`). Notifications and the foreground service now activate only when the user leaves the app (`handleOnPause`) and are cleared upon returning (`handleOnResume`).
+
 ## [1.3.2] - 2026-12-07
 
 ### Added

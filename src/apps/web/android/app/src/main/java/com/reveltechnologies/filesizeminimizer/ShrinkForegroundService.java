@@ -194,6 +194,13 @@ public class ShrinkForegroundService extends Service {
         nm.notify(COMPLETE_NOTIFICATION_ID, builder.build());
     }
 
+    public static void cancelCompletionNotification(Context context) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm != null) {
+            nm.cancel(COMPLETE_NOTIFICATION_ID);
+        }
+    }
+
     public static void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
